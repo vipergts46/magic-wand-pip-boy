@@ -54,7 +54,24 @@ This copies the whole SD card, the files in flash storage, and a raw image of th
 - Expect about 27 KB/s. A stock unit (roughly 49 MB) takes about 30 minutes.
 - Leave the Pip-Boy plugged in and do not reconnect the browser IDE while it runs.
 - **Do not publish your backup.** It contains copyrighted firmware, game data and audio. `.gitignore` here excludes `pipboy-backup/`.
-- Restoring from a backup is **not** implemented or tested yet.
+
+## Check and restore
+
+```bash
+python3 tools/restore.py ./pipboy-backup verify
+```
+
+Compares every file on the SD card against the backup and lists what is missing or different. It only reads, and only checksums cross USB, so the whole card takes about 3 minutes. Expect `SETTINGS/DEVICE.JSON` and `SETTINGS/PLAYER.JSON` to differ: the device rewrites those itself.
+
+```bash
+python3 tools/restore.py ./pipboy-backup restore JS/QUESTS.JS
+```
+
+Puts named files back (or `--changed` for everything that differs). Each file is written to a temporary name, checksummed against the backup, and only then swapped into place. Add `--prefix SOMEDIR` to restore into a scratch folder first if you want a rehearsal.
+
+What has been tested: restoring a missing file, a file with the wrong size and a file with one flipped byte in a scratch folder, and a real stock page (`JS/QUESTS.JS`) renamed away and restored, after which it loaded and rendered normally.
+
+What this does **not** cover: the firmware and the UI code in flash. If the unit no longer boots to a prompt, this tool cannot help.
 
 ## Tools
 
@@ -67,6 +84,7 @@ This copies the whole SD card, the files in flash storage, and a raw image of th
 | `rm REMOTE` | Delete a file from the SD card |
 | `launch REMOTE [JSON]` | Start a holotape app, optionally with parameters |
 | `shot OUT.png` | Save what the UI is currently drawing as a PNG |
+| `i2cscan I2C1` or `I2C2` | List the I2C addresses that answer. Takes about 75 seconds per bus |
 
 ## Install the example app
 
@@ -116,7 +134,9 @@ Read from the running unit, not from documentation:
 | Sensors | Accelerometer (`Pip.accel`), battery voltage, MCU temperature |
 | Controls | STATS / ITEMS / DATA buttons, analog mode selector, two encoders, power button |
 | Lights | RGB LED, torch LED |
-| Other | USB HID functions (`E.setUSBHID`, `E.sendUSBHID`) are present; a second "external" I2C bus is defined in firmware |
+| I2C bus 1 (B8 / B7) | `0x10` audio codec, `0x19` accelerometer |
+| I2C bus 2 (B10 / B11) | `0x10`, `0x11`, `0x60`: the three addresses of the RDA5807 FM tuner, and nothing else |
+| Other | USB HID functions (`E.setUSBHID`, `E.sendUSBHID`) are present |
 | Wireless | None found |
 
 SD card layout: `JS/` (one file per menu page), `HOLO/` and `APPINFO/` (apps), `INV/`, `DATA/`, `MAP/` (Fallout 3 and New Vegas content), `SETTINGS/` (JSON), `SOUND/`, `LOGS/`, plus `FW.JS` (the core UI) and `pipboy.bin` (the firmware image).
@@ -127,11 +147,14 @@ SD card layout: `JS/` (one file per menu page), `HOLO/` and `APPINFO/` (apps), `
 - **Stock JS files are pretokenised**, so they look like binary on disk. To read one, let the device print it: `eval(fs.readFileSync("JS/MISC.JS")).toString()`. That defines the function without running it.
 - **The device sleeps after 5 minutes idle** but still answers on serial. The backup tool pokes the idle timer as it goes.
 - **`pipboy.crc` is not a plain CRC32 of `pipboy.bin`.** Read `fwupdate.js` before going anywhere near a firmware flash.
-- **Adding files is low risk; editing stock files is not**, until there is a tested restore path.
+- **Memory is tiny.** Reading a 46 KB file into a string and slicing it ran the unit out of memory and it rebooted. Work in chunks of a few KB with `E.openFile`.
+- **Never probe many I2C addresses in one command.** A read from an address nobody answers on blocks for about 650 ms. Twenty-odd of those in a row starved the watchdog and the unit reset. `i2cscan` probes one address per command and feeds the watchdog each time.
+- **The firmware calls bus 2 "external"** (`EXT_SCL` / `EXT_SDA`), but the only thing on it is the FM tuner. It has pull-ups and works, so a device at any other address could share it, but whether those lines reach a pad or connector can only be answered by opening the case.
+- **Adding files is low risk.** Editing stock files is recoverable with `restore.py` as long as the unit still boots.
 
 ## Not done yet
 
-- A restore tool.
-- Any change to a stock file.
+- Any deliberate change to a stock file.
+- Restoring firmware or flash storage.
 - Linux or Windows testing.
-- Finding out whether the external I2C bus is physically reachable.
+- Opening the case to see whether I2C bus 2 is reachable.

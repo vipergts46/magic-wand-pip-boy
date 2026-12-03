@@ -5,6 +5,7 @@
   pipdev.py run 'JS expression'           evaluate and print the result
   pipdev.py launch REMOTE [JSON-params]   start a holotape app, e.g. HOLO/HELLO/APP.JS
   pipdev.py shot OUT.png                  save what the UI buffer is showing
+  pipdev.py i2cscan I2C1|I2C2             list I2C addresses that answer (one probe per command)
 """
 import os, sys, termios, time, select, glob, re, json, base64, zlib, struct
 
@@ -91,6 +92,19 @@ def main():
         params = json.dumps(json.loads(a[2])) if len(a) > 2 else 'undefined'
         print(dev.run('(setTimeout(function(){Pip.loadHolotape(%s,%s)},10),"launching")' % (json.dumps(a[1]), params)))
     elif a[0] == 'shot': shot(dev, a[1])
+    elif a[0] == 'i2cscan':
+        # One address per command, feeding the watchdog each time: probing many absent
+        # addresses in a single command blocks long enough to trip the watchdog and reboot.
+        bus = a[1]
+        if bus not in ('I2C1', 'I2C2'): sys.exit('bus must be I2C1 or I2C2')
+        if bus == 'I2C2': dev.run('(Pip.I2CInit(I2C2),1)')
+        found = []; slow = 0
+        for addr in range(8, 120):
+            r = dev.run('(function(){E.kickWatchdog();var t=getTime(),ok=0;try{%s.readFrom(%d,1);ok=1}catch(e){}return ok+","+Math.round((getTime()-t)*1000)})()' % (bus, addr))
+            ok, ms = r.split(','); slow = max(slow, int(ms))
+            if ok == '1': found.append('0x%02x' % addr)
+        print('%s: %s (slowest probe %d ms)' % (bus, ' '.join(found) or 'nothing answered', slow))
     else: sys.exit(__doc__)
 
-main()
+if __name__ == '__main__':
+    main()
