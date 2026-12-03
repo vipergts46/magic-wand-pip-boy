@@ -37,7 +37,7 @@ python3 tools/pipdev.py run 'process.env.VERSION'
 
 The scripts find the port themselves (`/dev/cu.usbmodem*` on macOS; `/dev/ttyACM*` on Linux is wired in but untested). Set `PIPBOY_PORT=/dev/...` to pick one by hand.
 
-**Only one program can hold the port.** If the browser IDE is connected, the scripts fail with `Resource busy`. In our testing the IDE's disconnect button did not release it; closing the IDE tab did. Check who has it with:
+**Only one program can hold the port.** If the browser IDE is connected, the scripts fail with `Resource busy`. In my testing the IDE's disconnect button did not release it; closing the IDE tab did. Check who has it with:
 
 ```bash
 lsof /dev/cu.usbmodem*
@@ -141,7 +141,43 @@ Read from the running unit, not from documentation:
 
 SD card layout: `JS/` (one file per menu page), `HOLO/` and `APPINFO/` (apps), `INV/`, `DATA/`, `MAP/` (Fallout 3 and New Vegas content), `SETTINGS/` (JSON), `SOUND/`, `LOGS/`, plus `FW.JS` (the core UI) and `pipboy.bin` (the firmware image).
 
-## Things we learned the hard way
+## Inside the case
+
+Read off the board silkscreen with the back shell removed (hardware rev 1):
+
+| Marking | What it is |
+|---|---|
+| `SD1`, "MicroSD max 32GB" | A standard microSD socket. The stock card is about 256 MB. Pulling the card and using a reader is far faster than USB for backup, restore and loading files |
+| `U10`, marked `5807M` | The RDA5807M FM tuner, the only chip on I2C bus 2 |
+| **`R121`** | **I2C bus 2 clock (SCL, MCU pin B10)** |
+| **`R122`** | **I2C bus 2 data (SDA, MCU pin B11)** |
+| `TP61` | Steady 3 V. Not a bus line; probably the tuner's supply, unconfirmed |
+| `TP62` | Not a bus line |
+| `CN7` "USB", `TP45`-`TP48` | USB leaves the board on a 4-wire harness; the four pads beside it are presumably the USB lines (unconfirmed) |
+| `CN6` | Battery plug (3.7 V 2500 mAh LiPo) |
+| `CN5` "WHEEL" | Second encoder, in the other shell half |
+| `CN1` "HP" | Headphone jack harness |
+| `CN2` "SPEAKER" | 8 ohm 2 W speaker |
+| `CN3` "ROT-SW" | Mode selector: a resistor ladder on a small daughterboard, read as an analog voltage |
+| `CN4` | Unpopulated 2-pin footprint, purpose unknown |
+| `SW1` / `SW2` | Reset / power |
+
+There is no dedicated pad or header for I2C bus 2. R121 and R122 sit next to the tuner and are the practical tap points. A device added there must avoid addresses `0x10`, `0x11` and `0x60`, and the firmware runs the bus at 80 kHz.
+
+### How the bus lines were found
+
+[holotapes/busprobe](holotapes/busprobe/HOLO/PROBE/APP.JS) is a small app that switches one bus line between 0 V and 3.3 V every 3 seconds so you can find it with a multimeter. Each wheel press moves to the next phase and beeps that many times, so it works with the screen face-down: 1 beep is clock, 2 beeps is data, 3 beeps is idle. It only ever drives the pins open-drain, and it hands the bus back to the tuner when you leave it or after 15 minutes.
+
+```bash
+python3 tools/pipdev.py push holotapes/busprobe/HOLO/PROBE/APP.JS HOLO/PROBE/APP.JS
+python3 tools/pipdev.py launch HOLO/PROBE/APP.JS
+```
+
+Use the microSD socket's metal shell as ground. Unplug the battery before lifting the board or soldering.
+
+If the unit loses all power (battery unplugged and USB out), its clock resets to 23 October 2077.
+
+## Things I learned the hard way
 
 - **Wrap what you type in `try/catch`.** An uncaught error at the prompt put up an error box and the unit rebooted a few seconds later. It came back fine.
 - **Stock JS files are pretokenised**, so they look like binary on disk. To read one, let the device print it: `eval(fs.readFileSync("JS/MISC.JS")).toString()`. That defines the function without running it.
@@ -149,7 +185,7 @@ SD card layout: `JS/` (one file per menu page), `HOLO/` and `APPINFO/` (apps), `
 - **`pipboy.crc` is not a plain CRC32 of `pipboy.bin`.** Read `fwupdate.js` before going anywhere near a firmware flash.
 - **Memory is tiny.** Reading a 46 KB file into a string and slicing it ran the unit out of memory and it rebooted. Work in chunks of a few KB with `E.openFile`.
 - **Never probe many I2C addresses in one command.** A read from an address nobody answers on blocks for about 650 ms. Twenty-odd of those in a row starved the watchdog and the unit reset. `i2cscan` probes one address per command and feeds the watchdog each time.
-- **The firmware calls bus 2 "external"** (`EXT_SCL` / `EXT_SDA`), but the only thing on it is the FM tuner. It has pull-ups and works, so a device at any other address could share it, but whether those lines reach a pad or connector can only be answered by opening the case.
+- **The firmware calls bus 2 "external"** (`EXT_SCL` / `EXT_SDA`), but the only thing on it is the FM tuner and it reaches no connector. See [Inside the case](#inside-the-case) for where to tap it.
 - **Adding files is low risk.** Editing stock files is recoverable with `restore.py` as long as the unit still boots.
 
 ## Not done yet
@@ -157,4 +193,4 @@ SD card layout: `JS/` (one file per menu page), `HOLO/` and `APPINFO/` (apps), `
 - Any deliberate change to a stock file.
 - Restoring firmware or flash storage.
 - Linux or Windows testing.
-- Opening the case to see whether I2C bus 2 is reachable.
+- Actually attaching a device to I2C bus 2.
