@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Small tools for a Pip-Boy (Espruino) on USB serial. Close the browser IDE first.
+  pipdev.py push LOCAL REMOTE [--force]   copy a file to the SD card (CRC-verified)
+  pipdev.py rm REMOTE                     delete a file from the SD card
+  pipdev.py run 'JS expression'           evaluate and print the result
+  pipdev.py launch REMOTE [JSON-params]   start a holotape app, e.g. HOLO/HELLO/APP.JS
+  pipdev.py shot OUT.png                  save what the UI buffer is showing
+"""
+import os, sys, termios, time, select, glob, re, json, base64, zlib, struct
+
+RX = re.compile(rb'<<(!?)([A-Za-z0-9+/=]*)>>(-?\d*);')
+WRAP = '(function(){try{%s}catch(e){print("<<!"+btoa(""+e)+">>;")}})()'
+
+class Dev:
+    def __init__(self):
+        # PIPBOY_PORT overrides auto-detect. macOS: cu.usbmodem*, Linux: ttyACM* (Linux untested)
+        ports = [os.environ['PIPBOY_PORT']] if os.environ.get('PIPBOY_PORT') else \
+            glob.glob('/dev/cu.usbmodem*') + glob.glob('/dev/ttyACM*')
+        if not ports: sys.exit('no Pip-Boy serial port found (set PIPBOY_PORT=/dev/...)')
+        self.fd = os.open(ports[0], os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        a = termios.tcgetattr(self.fd)
+        a[0] = 0; a[1] = 0; a[3] = 0
+        a[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
+        a[4] = a[5] = termios.B115200
+        termios.tcsetattr(self.fd, termios.TCSANOW, a)
+        os.write(self.fd, b'\x03'); time.sleep(0.3)
+        while select.select([self.fd], [], [], 0.2)[0]:
+            try: os.read(self.fd, 65536)
+            except BlockingIOError: pass
+
+    def cmd(self, body, timeout=20):
+        """body is JS that ends by printing '<<'+base64+'>>'+optionalCrc+';'"""
+        data = b'\x10' + (WRAP % body).encode() + b'\n'
+        for i in range(0, len(data), 64):
+            os.write(self.fd, data[i:i+64])
+        buf = b''; end = time.time() + timeout
+        while time.time() < end:
+            if select.select([self.fd], [], [], 0.5)[0]:
+                try: buf += os.read(self.fd, 65536)
+                except BlockingIOError: continue
+                m = RX.search(buf)
+                if m:
+                    payload = base64.b64decode(m.group(2))
+                    if m.group(1): raise RuntimeError('device error: ' + payload.decode('utf8', 'replace'))
+                    return payload, (int(m.group(3)) & 0xffffffff if m.group(3) else None)
+        raise TimeoutError('no reply: ' + repr(buf[-200:]))
+
+    def run(self, expr):
+        return self.cmd('print("<<"+btoa(""+(%s))+">>;")' % expr)[0].decode('utf8', 'replace')
+
+def push(dev, local, remote, force=False):
+    data = open(local, 'rb').read()
+    q = json.dumps(remote)
+    if dev.run('fs.statSync(%s)?1:0' % q) == '1' and not force:
+        sys.exit('%s already exists on the device (use --force to overwrite)' % remote)
+    parts = remote.split('/')[:-1]
+    for i in range(1, len(parts) + 1):
+        d = json.dumps('/'.join(parts[:i]))
+        dev.cmd('if(!fs.statSync(%s))fs.mkdir(%s);print("<<>>;")' % (d, d))
+    for off in range(0, max(len(data), 1), 384):
+        b64 = base64.b64encode(data[off:off+384]).decode()
+        fn = 'writeFileSync' if off == 0 else 'appendFileSync'
+        dev.cmd('fs.%s(%s,atob("%s"));print("<<>>;")' % (fn, q, b64))
+    got = dev.run('(function(){var d=fs.readFileSync(%s);return d.length+":"+E.CRC32(d)})()' % q)
+    want = '%d:%d' % (len(data), zlib.crc32(data) & 0xffffffff)
+    if got != want: sys.exit('VERIFY FAILED %s: device %s, local %s' % (remote, got, want))
+    print('pushed %s -> %s (%d bytes, CRC ok)' % (local, remote, len(data)))
+
+def shot(dev, out):
+    w, h, addr = 480, 320, 268462592          # the UI's 2-bit offscreen buffer `h`
+    raw = b''
+    while len(raw) < w * h // 4:
+        n = min(4608, w * h // 4 - len(raw))
+        d, crc = dev.cmd('var d=E.toString(E.memoryArea(%d,%d));print("<<"+btoa(d)+">>"+E.CRC32(d)+";")' % (addr + len(raw), n))
+        if zlib.crc32(d) & 0xffffffff != crc: sys.exit('crc mismatch')
+        raw += d
+    rows = b''.join(b'\x00' + raw[y*120:(y+1)*120] for y in range(h))
+    def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 2, 0, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b'')
+    open(out, 'wb').write(png)
+    print('saved', out)
+
+def main():
+    a = sys.argv[1:]
+    if not a: sys.exit(__doc__)
+    dev = Dev()
+    if a[0] == 'push': push(dev, a[1], a[2], '--force' in a)
+    elif a[0] == 'rm': print(dev.run('fs.unlinkSync(%s)' % json.dumps(a[1])))
+    elif a[0] == 'run': print(dev.run(a[1]))
+    elif a[0] == 'launch':
+        params = json.dumps(json.loads(a[2])) if len(a) > 2 else 'undefined'
+        print(dev.run('(setTimeout(function(){Pip.loadHolotape(%s,%s)},10),"launching")' % (json.dumps(a[1]), params)))
+    elif a[0] == 'shot': shot(dev, a[1])
+    else: sys.exit(__doc__)
+
+main()

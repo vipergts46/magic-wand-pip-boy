@@ -1,0 +1,8 @@
+{
+  "id": "hello",
+  "name": "Hello Wasteland",
+  "version": "0.01",
+  "files": "HOLO/HELLO/APP.JS",
+  "src" : "HOLO/HELLO/APP.JS",
+  "icon" : "APPINFO/HOLO.IMG"
+}

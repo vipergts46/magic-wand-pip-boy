@@ -1,0 +1,137 @@
+# Magic Wand Pip-Boy
+
+Notes and tools for poking at The Wand Company's Pip-Boy 3000 (the Fallout 3 / New Vegas replica) over USB: how to connect, how to back it up, and how to put your own app on it.
+
+![Hello Wasteland running on the device](docs/screenshot.png)
+
+*Captured from the device's own screen buffer. The real screen is amber or green.*
+
+> Unofficial. Not affiliated with The Wand Company or Bethesda. Everything here was tested on one unit. You can break your Pip-Boy doing this; back it up first.
+
+## What was tested
+
+| | |
+|---|---|
+| Device | Pip-Boy 3000, USB name `Pip_Boy 3000`, VID `0x0483` PID `0xA4F1` |
+| Board (as the firmware reports it) | `SAPLING`, hardware rev 1 |
+| Firmware | Espruino `2v29.421`, Wand OS `1.2.0` |
+| Host | macOS, Python 3, no extra packages |
+
+The TV-series Pip-Boy 3000 Mk V is a different board (`PIPBOY` in the [Espruino source](https://github.com/espruino/Espruino/blob/master/boards/PIPBOY.py)). Nothing here has been tried on it.
+
+## How to connect
+
+The Pip-Boy runs [Espruino](https://www.espruino.com/), a JavaScript interpreter. Plug it in over USB, turn it on, and it shows up as a serial port with a live JavaScript prompt.
+
+**Option A: the official web IDE**
+
+1. Open <https://pip-boy-tools.thewandcompany.com/ide> in a Chromium-based browser (it needs Web Serial).
+2. Click **Use Pip-Boy here** and pick the Pip-Boy from the port list.
+3. Type JavaScript at the prompt, for example `process.env` or `Pip.settings`.
+
+**Option B: these scripts**
+
+```bash
+python3 tools/pipdev.py run 'process.env.VERSION'
+```
+
+The scripts find the port themselves (`/dev/cu.usbmodem*` on macOS; `/dev/ttyACM*` on Linux is wired in but untested). Set `PIPBOY_PORT=/dev/...` to pick one by hand.
+
+**Only one program can hold the port.** If the browser IDE is connected, the scripts fail with `Resource busy`. In our testing the IDE's disconnect button did not release it; closing the IDE tab did. Check who has it with:
+
+```bash
+lsof /dev/cu.usbmodem*
+```
+
+## Back it up first
+
+```bash
+python3 tools/backup.py ./pipboy-backup
+```
+
+This copies the whole SD card, the files in flash storage, and a raw image of the MCU flash, and writes a `MANIFEST.json` with a SHA-256 for every file. It only reads from the device. Every chunk is CRC-checked in transit. It is resumable: run it again and it skips what it already has.
+
+- Expect about 27 KB/s. A stock unit (roughly 49 MB) takes about 30 minutes.
+- Leave the Pip-Boy plugged in and do not reconnect the browser IDE while it runs.
+- **Do not publish your backup.** It contains copyrighted firmware, game data and audio. `.gitignore` here excludes `pipboy-backup/`.
+- Restoring from a backup is **not** implemented or tested yet.
+
+## Tools
+
+`tools/pipdev.py`:
+
+| Command | What it does |
+|---|---|
+| `run 'JS'` | Evaluate an expression on the device and print the result |
+| `push LOCAL REMOTE [--force]` | Copy a file to the SD card and verify its CRC. Refuses to overwrite without `--force` |
+| `rm REMOTE` | Delete a file from the SD card |
+| `launch REMOTE [JSON]` | Start a holotape app, optionally with parameters |
+| `shot OUT.png` | Save what the UI is currently drawing as a PNG |
+
+## Install the example app
+
+```bash
+python3 tools/pipdev.py push holotapes/hello/HOLO/HELLO/APP.JS HOLO/HELLO/APP.JS
+python3 tools/pipdev.py push holotapes/hello/APPINFO/HELLO.info APPINFO/HELLO.info
+python3 tools/pipdev.py launch HOLO/HELLO/APP.JS
+```
+
+It then appears on the device under **ITEMS > Misc** as "Hello Wasteland". It greets the character name set on your device and shows the clock, battery, MCU temperature, accelerometer tilt and free memory. The scroll wheel cycles the UI colour, pressing it beeps, and any mode button exits.
+
+To remove it, delete the two files:
+
+```bash
+python3 tools/pipdev.py rm HOLO/HELLO/APP.JS
+python3 tools/pipdev.py rm APPINFO/HELLO.info
+```
+
+## How apps ("holotapes") work
+
+An app is two things on the SD card:
+
+1. **A manifest**, `APPINFO/<NAME>.info`. JSON with `id`, `name`, `version`, `files`, `src` (the entry file) and `icon`. The Misc page lists every `.info` file it finds.
+2. **An entry file**, usually `HOLO/<NAME>/APP.JS`. It must be a single function expression. The OS `eval`s it, calls it, and expects back an object with an `id` and a `remove()` function that cleans up when the user leaves.
+
+Inside the app:
+
+- **Drawing:** draw into the global `h`, a 480x320 Espruino `Graphics` buffer with 4 shades (colours 0 to 3). The OS copies it to the LCD on a timer and applies the palette and scanline effect.
+- **Fonts:** `Monofonto14/16/18/23/28/36/96`, `Fixedsys16`, plus Espruino's built-ins.
+- **Input:** `Pip.on("knob1", fn)` for the scroll wheel; `fn(0)` is a press, non-zero is a turn. Remove your listeners in `remove()`.
+- **Sound:** `Pip.playSound("TAB")` for built-in blips, `Pip.audioStart("path.WAV")` for files.
+- **Colour:** `setRGB(0xRRGGBB)` re-tints the whole UI. `C.GREEN`, `C.AMBER`, `C.WHITE` and `C.BLUE` are predefined.
+
+[holotapes/hello/HOLO/HELLO/APP.JS](holotapes/hello/HOLO/HELLO/APP.JS) is commented and meant to be copied.
+
+## What's on the device
+
+Read from the running unit, not from documentation:
+
+| Part | Detail |
+|---|---|
+| MCU | 192 KB RAM, 512 KB flash; about 6300 JS variables, roughly half free at idle |
+| Display | 480x320, 16-bit; the stock UI renders 2-bit and palettes it |
+| Storage | About 240 MB FAT volume, plus 128 KB of flash storage holding the UI code |
+| Audio | Codec, speaker enable, headphone detect; stock sounds are 16 kHz mono WAV (IMA ADPCM or 16-bit PCM) |
+| Radio | FM tuner, exposed as `Pip.radio` |
+| Sensors | Accelerometer (`Pip.accel`), battery voltage, MCU temperature |
+| Controls | STATS / ITEMS / DATA buttons, analog mode selector, two encoders, power button |
+| Lights | RGB LED, torch LED |
+| Other | USB HID functions (`E.setUSBHID`, `E.sendUSBHID`) are present; a second "external" I2C bus is defined in firmware |
+| Wireless | None found |
+
+SD card layout: `JS/` (one file per menu page), `HOLO/` and `APPINFO/` (apps), `INV/`, `DATA/`, `MAP/` (Fallout 3 and New Vegas content), `SETTINGS/` (JSON), `SOUND/`, `LOGS/`, plus `FW.JS` (the core UI) and `pipboy.bin` (the firmware image).
+
+## Things we learned the hard way
+
+- **Wrap what you type in `try/catch`.** An uncaught error at the prompt put up an error box and the unit rebooted a few seconds later. It came back fine.
+- **Stock JS files are pretokenised**, so they look like binary on disk. To read one, let the device print it: `eval(fs.readFileSync("JS/MISC.JS")).toString()`. That defines the function without running it.
+- **The device sleeps after 5 minutes idle** but still answers on serial. The backup tool pokes the idle timer as it goes.
+- **`pipboy.crc` is not a plain CRC32 of `pipboy.bin`.** Read `fwupdate.js` before going anywhere near a firmware flash.
+- **Adding files is low risk; editing stock files is not**, until there is a tested restore path.
+
+## Not done yet
+
+- A restore tool.
+- Any change to a stock file.
+- Linux or Windows testing.
+- Finding out whether the external I2C bus is physically reachable.

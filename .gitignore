@@ -1,0 +1,6 @@
+# Device backups contain copyrighted firmware, game data and audio - never commit them
+pipboy-backup/
+*-backup/
+*.part
+__pycache__/
+.DS_Store
