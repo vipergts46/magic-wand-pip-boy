@@ -68,7 +68,7 @@ stop:function(){RS.quiet();RS.cur=null;RS.hold=false;RS.list=[];RS.dj=[];RS.sync
 pause:function(){if(!RS.cur)return;RS.quiet();RS.hold=true;RS.list=[];RS.dj=[]},
 resume:function(){if(RS.hold&&RS.cur&&!Pip.sleeping&&!(Pip.CURRENT&&Pip.CURRENT.fullscreen))RS.start(RS.cur)},
 busy:function(){var c=Pip.CURRENT;return Pip.sleeping||(c&&(c.fullscreen||c.id=="ALARM"))},
-vol:function(v){Pip.settings.volume=Math.round(v*33/20);try{Pip.setVol(Pip.settings.volume)}catch(x){}
+vol:function(v){Pip.settings.volume=Math.round(v*33/20);try{Pip.setVol(Pip.settings.volume)}catch(x){}try{R.setVol(Math.max(1,v))}catch(x){}
  if(RS.vt)clearTimeout(RS.vt);RS.vt=setTimeout(RS.save,2000)},
 save:function(){if(RS.vt)clearTimeout(RS.vt);RS.vt=undefined;try{fs.writeFileSync("SETTINGS/DEVICE.JSON",JSON.stringify(Pip.settings))}catch(x){}},
 onStop:function(){if(RS.ign>0){RS.ign--;return}RS.playing=false;if(!RS.cur||RS.hold)return;if(RS.busy()){RS.pause();return}RS.next()}};
@@ -102,8 +102,9 @@ edits = [
     ('}({"":{title:"FM radio"},Power:{value:!!Pip.radioOn,onchange:t=>{e.setPower(t)}},',
      '}(RS.M=Object.assign({"":{title:"RADIO"}},{Power:{value:!!Pip.radioOn,onchange:t=>{t&&RS.stop();e.setPower(t)}},'),
     ('e.showRSSI=t}}});', 'e.showRSSI=t}}},RS.menu()));'),
-    # Volume: the stock row only set the FM tuner chip's level, which never reaches WAV playback.
-    # Make it the master speaker volume (what Settings > Sound changes), saved like Settings saves it.
+    # Volume: the stock row only set the FM input level, which never reaches WAV playback.
+    # Make it set the master speaker volume (what Settings > Sound changes) and the FM level
+    # together, saved like Settings saves it.
     ('Volume:{value:e.getVol(),min:1,max:20,onchange:t=>e.setVol(t)}',
      'Volume:{value:Math.round((Pip.settings.volume||20)*20/33),min:0,max:20,onchange:t=>RS.vol(t)}'),
     # leaving the page lets go of it, but the music plays on (unless the Pip-Boy is going to sleep)

@@ -24,7 +24,7 @@ I wanted the Pip-Boy's radio to play actual stations, not just the FM tuner. So 
 - A few system sounds still take over: the torch, screen on/off, USB connect, holotape start/stop, the theme songs, and any item sound too big for free memory. They cut the song, and the next one starts after. The Pip-Boy can't resume a song partway through.
 - Holotape games pause the station. It comes back on a new song about a second after you're back in the menus. The alarm does the same.
 - Sleep or power off stops it, same as FM.
-- **Volume** controls the speaker for stations and FM alike. The stock row only set the FM tuner chip's own level, so it did nothing for stations. It now sets the master volume, the same one as Settings → Sound, and saves it the same way. UI clicks follow it too.
+- **Volume** controls stations and FM alike. The stock row only set the FM input level, so it did nothing for stations. It now sets both that and the master speaker volume (the same one as Settings → Sound, which the clicks follow too), and saves them the same way.
 
 ![A station playing](screens/playing.png)
 
