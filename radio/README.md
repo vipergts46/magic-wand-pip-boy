@@ -18,7 +18,11 @@ I wanted the Pip-Boy's radio to play actual stations, not just the FM tuner. So 
 - Below them are your stations, grouped under headers like `- FO3 -` and `- FONV -`.
 - Pick a station and it shuffles the songs. The dial sweeps to that station's frequency, and the oscilloscope draws the song's waveform.
 - If a station has a `DJ` folder, a DJ clip plays between songs about half the time, never two in a row.
-- Turning FM **Power** on stops the station. Leaving the Radio tab stops the music.
+- **The music keeps playing when you leave the Radio tab**, like FM does. Turning FM **Power** on, or unchecking the station, stops it.
+- Tab clicks mix over the music. The random static burst on some tab switches is skipped while a station plays, because it would cut the song.
+- Other screen sounds (equipping a weapon, using a stim, the torch) play in full. The song they interrupt is cut, and the next one starts after. The Pip-Boy can't resume a song partway through.
+- Holotape games pause the station. It comes back on a new song about a second after you're back in the menus. The alarm does the same.
+- Sleep or power off stops it, same as FM.
 - **Volume** controls the speaker for stations and FM alike. The stock row only set the FM tuner chip's own level, so it did nothing for stations. It now sets the master volume, the same one as Settings → Sound, and saves it the same way. UI clicks follow it too.
 
 ![A station playing](screens/playing.png)
@@ -59,7 +63,9 @@ RADIO/
 
 **Audio format**
 
-The Pip-Boy only plays WAV: mono, 16 kHz, 16-bit PCM. Any file name ending in `.WAV` works; I number them `001.WAV`, `002.WAV`, and so on.
+The Pip-Boy only plays WAV: mono, 16 kHz, 16-bit PCM.
+
+**Number your files** `001.WAV`, `002.WAV`, and so on, in every folder including `DJ`. The player then keeps only the numbers in memory, not the names. That's what lets my Diamond City DJ folder hold 994 clips. Gaps in the numbering are fine. A folder with other names still works, but it loads every filename, so keep those folders small (a hundred or so files).
 
 This converts a folder of MP3s into a station:
 
@@ -109,7 +115,7 @@ python3 radio/patch_radio.py RADIO.src.js RADIO.JS
 python3 tools/pipdev.py push RADIO.JS JS/RADIO.JS --force
 ```
 
-4. On the Pip-Boy, switch to another DATA tab and back to **Radio**.
+4. Restart the Pip-Boy's software so it loads fresh: put it to sleep and wake it, or run `python3 tools/pipdev.py run 'load()'`. The station player is created once per boot, so if an older version is already running, just switching tabs keeps the old one.
 
 The patch looks for exact spots in the stock page. If Wand changes the page in a firmware update, it stops with "edit point found 0 times" rather than writing a broken page. It does the same if you feed it a page that's already patched.
 
@@ -124,10 +130,14 @@ python3 tools/restore.py ./pipboy-backup restore JS/RADIO.JS
 - Wand OS `1.2.0`, Espruino `2v29.421`.
 - 19 stations, 2,673 files, 3.5 GB, on an onn 32 GB A1 card.
 - I dumped the stock page and patched it with the steps above. The output was byte-for-byte the page I'm running.
+- With Diamond City playing (41 songs, 994 DJ clips): STAT, INV (equipping and using items), DATA, the map, a holotape game and back to Radio. The music carried through all of them, with no memory errors or reboots.
 
 ## Known issues
 
-- **Memory is tight.** With 19 stations the radio page uses about 1,500 of the Pip-Boy's 6,300 memory blocks. Twice it rebooted (watchdog reset) when I reloaded the page from the console with `Pip.changeMenu()`. Switching tabs normally hasn't done it. A much longer station list will make this worse.
+- **Memory is tight.** The Radio tab leaves about 2,400 of the Pip-Boy's 6,300 memory blocks free with my 19 stations. Other tabs leave more, since the player itself is small. Twice it rebooted (watchdog reset) when I reloaded the page from the console with `Pip.changeMenu()`. Switching tabs normally hasn't done it. A much longer station list will make this worse.
+- An early version kept every filename in memory, and a 994-clip DJ folder ran it out ("low memory"). Numbered files fixed that. If you see that error, check that your big folders are numbered.
+- The first time you pick a station after a boot, there's a 1–2 second pause while it counts the files.
+- **It changes how a few Pip-Boy functions behave** while it's loaded: the sound player (to skip the tab static), the holotape loader and the page loader (to pause and resume). Nothing is changed on disk except the radio page, and a restart without the radio page puts them back.
 - **Only 7 rows fit on screen.** Scroll with the wheel. The stock page drew its frame for every row, so it ran off the bottom; the patch caps it at 7.
 - I don't know how far the station count can go before memory runs out.
 
