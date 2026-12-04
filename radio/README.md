@@ -4,6 +4,8 @@ I wanted the Pip-Boy's radio to play actual stations, not just the FM tuner. So 
 
 **No music is included.** You bring your own and convert it. Instructions are below.
 
+If you own the games, [EXTRACT-WITH-AI.md](EXTRACT-WITH-AI.md) has the prompt I'd give an AI assistant to pull the actual radio stations and DJ lines out of your Fallout 3, New Vegas, 4 and 76 installs.
+
 | Stock | Patched |
 |---|---|
 | ![Stock radio page](screens/stock.png) | ![Patched radio page](screens/menu.png) |
