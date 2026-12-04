@@ -8,6 +8,10 @@ I wanted the Pip-Boy's radio to play actual stations, not just the FM tuner. So 
 |---|---|
 | ![Stock radio page](screens/stock.png) | ![Patched radio page](screens/menu.png) |
 
+![Scrolling through the stations and switching between them](screens/demo.gif)
+
+*Scrolling the list and switching stations. 2× speed, no sound.*
+
 ## What it does
 
 - The FM controls stay on top, unchanged: Power, Seek, Threshold, Volume, RSSI.
