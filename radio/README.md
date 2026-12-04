@@ -20,7 +20,8 @@ I wanted the Pip-Boy's radio to play actual stations, not just the FM tuner. So 
 - If a station has a `DJ` folder, a DJ clip plays between songs about half the time, never two in a row.
 - **The music keeps playing when you leave the Radio tab**, like FM does. Turning FM **Power** on, or unchecking the station, stops it.
 - Tab clicks mix over the music. The random static burst on some tab switches is skipped while a station plays, because it would cut the song.
-- Other screen sounds (equipping a weapon, using a stim, the torch) play in full. The song they interrupt is cut, and the next one starts after. The Pip-Boy can't resume a song partway through.
+- Item and weapon sounds (using a stim, equipping a gun) are loaded into memory and mixed over the music, like the clicks, so the song keeps going. The Pip-Boy can only play one sound *file* at a time, so this is the only way to layer them.
+- A few system sounds still take over: the torch, screen on/off, USB connect, holotape start/stop, the theme songs, and any item sound too big for free memory. They cut the song, and the next one starts after. The Pip-Boy can't resume a song partway through.
 - Holotape games pause the station. It comes back on a new song about a second after you're back in the menus. The alarm does the same.
 - Sleep or power off stops it, same as FM.
 - **Volume** controls the speaker for stations and FM alike. The stock row only set the FM tuner chip's own level, so it did nothing for stations. It now sets the master volume, the same one as Settings → Sound, and saves it the same way. UI clicks follow it too.
@@ -64,6 +65,8 @@ RADIO/
 **Audio format**
 
 The Pip-Boy only plays WAV: mono, 16 kHz, 16-bit PCM.
+
+**Don't compress the music to ADPCM.** The Pip-Boy plays IMA ADPCM WAVs at a quarter of the size, and I tried it. Sounds mixed over ADPCM music come out squelched, and so does everything over 32 kHz music. Plain 16-bit at 16 kHz is the only format where stims and clicks mix cleanly. It's about 2 MB a minute, and a 32 GB card holds plenty.
 
 **Number your files** `001.WAV`, `002.WAV`, and so on, in every folder including `DJ`. The player then keeps only the numbers in memory, not the names. That's what lets my Diamond City DJ folder hold 994 clips. Gaps in the numbering are fine. A folder with other names still works, but it loads every filename, so keep those folders small (a hundred or so files).
 
@@ -136,8 +139,9 @@ python3 tools/restore.py ./pipboy-backup restore JS/RADIO.JS
 
 - **Memory is tight.** The Radio tab leaves about 2,400 of the Pip-Boy's 6,300 memory blocks free with my 19 stations. Other tabs leave more, since the player itself is small. Twice it rebooted (watchdog reset) when I reloaded the page from the console with `Pip.changeMenu()`. Switching tabs normally hasn't done it. A much longer station list will make this worse.
 - An early version kept every filename in memory, and a 994-clip DJ folder ran it out ("low memory"). Numbered files fixed that. If you see that error, check that your big folders are numbered.
+- **Don't push big files over USB.** Anything over about 200 KB made my Pip-Boy restart partway through the copy, leaving a truncated file. Use a card reader for audio.
 - The first time you pick a station after a boot, there's a 1–2 second pause while it counts the files.
-- **It changes how a few Pip-Boy functions behave** while it's loaded: the sound player (to skip the tab static), the holotape loader and the page loader (to pause and resume). Nothing is changed on disk except the radio page, and a restart without the radio page puts them back.
+- **It changes how a few Pip-Boy functions behave** while it's loaded: the sound player (to skip the tab static and mix item sounds), the holotape loader and the page loader (to pause and resume). Nothing is changed on disk except the radio page, and a restart without the radio page puts them back.
 - **Only 7 rows fit on screen.** Scroll with the wheel. The stock page drew its frame for every row, so it ran off the bottom; the patch caps it at 7.
 - I don't know how far the station count can go before memory runs out.
 

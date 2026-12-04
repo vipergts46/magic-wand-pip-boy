@@ -13,7 +13,9 @@ Edit `names` (menu labels) and `freqs` (where the dial sweeps to) below to suit.
 A station keeps playing after you leave the Radio tab. The player is created once
 per boot, outside the page, so it doesn't hold the page's memory once you leave.
 While a station plays, the random static burst on tab switches is skipped (the tab
-click still plays, mixed over the music), so it doesn't cut the song.
+click still plays, mixed over the music), and item and weapon sounds are loaded into
+memory and mixed over the music the same way, so neither cuts the song. A sound that
+won't fit in free memory, or isn't ADPCM, plays the stock way and the song skips.
 Refuses to run on a page that is already patched."""
 import json, sys
 
@@ -74,8 +76,16 @@ Pip.on("audioStopped",RS.onStop);
 var lh=Pip.loadHolotape,lm=Pip.loadMenu;
 Pip.loadHolotape=function(a,b){RS.pause();return lh(a,b)};
 Pip.loadMenu=function(a,b){var r=lm(a,b);if(RS.hold)setTimeout(RS.resume,1000);return r};
+RS.mix=function(f){var h,s,d,n,m;try{h=E.openFile(f,"r");s=h.read(160);d=s.indexOf("data");
+ if(s.charCodeAt(20)!=17||d<0){h.close();return false}
+ n=s.charCodeAt(d+4)|(s.charCodeAt(d+5)<<8)|(s.charCodeAt(d+6)<<16);
+ if(n/10+900>process.memory().free){h.close();return false}
+ h.seek(d+8);m=h.read(n);h.close();h=undefined;
+ Pip.audioStartVar(m,{encoding:"adpcm",sampleRate:s.charCodeAt(24)|(s.charCodeAt(25)<<8),blockAlign:s.charCodeAt(32)|(s.charCodeAt(33)<<8),overlap:true});return true}
+ catch(e){try{if(h)h.close()}catch(x){}return false}};
 var as=Pip.audioStart;
-Pip.audioStart=function(f,o){if(RS.playing&&/^SOUND\/FX\/STATIC\//.test(f))return;return o===undefined?as(f):as(f,o)};
+Pip.audioStart=function(f,o){if(RS.playing&&o===undefined&&/^SOUND\/FX\//.test(f)&&(/\/STATIC\//.test(f)||RS.mix(f)))return;
+ return o===undefined?as(f):as(f,o)};
 '''.replace('\n', '')
 
 # made once per boot; the page then borrows it and hands it a way to redraw the dial
