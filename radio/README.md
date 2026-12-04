@@ -15,6 +15,7 @@ I wanted the Pip-Boy's radio to play actual stations, not just the FM tuner. So 
 - Pick a station and it shuffles the songs. The dial sweeps to that station's frequency, and the oscilloscope draws the song's waveform.
 - If a station has a `DJ` folder, a DJ clip plays between songs about half the time, never two in a row.
 - Turning FM **Power** on stops the station. Leaving the Radio tab stops the music.
+- **Volume** controls the speaker for stations and FM alike. The stock row only set the FM tuner chip's own level, so it did nothing for stations. It now sets the master volume, the same one as Settings → Sound, and saves it the same way. UI clicks follow it too.
 
 ![A station playing](screens/playing.png)
 

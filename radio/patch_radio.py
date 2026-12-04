@@ -45,6 +45,9 @@ start:function(d){var l=RS.wavs("RADIO/"+d);if(!l.length)return;
  RS.play(RS.list[0]);RS.sync();RS.tune(RS.freqs[d])},
 play:function(f){RS.playing=true;Pip.radioClipPlaying=true;Pip.audioStart("RADIO/"+RS.cur+"/"+f)},
 stop:function(){if(RS.tt){clearInterval(RS.tt);RS.tt=undefined}RS.cur=null;Pip.radioClipPlaying=false;if(RS.playing){RS.ign++;RS.playing=false;Pip.audioStop()}RS.sync()},
+vol:function(v){Pip.settings.volume=Math.round(v*33/20);try{Pip.setVol(Pip.settings.volume)}catch(x){}
+ if(RS.vt)clearTimeout(RS.vt);RS.vt=setTimeout(RS.save,2000)},
+save:function(){if(RS.vt)clearTimeout(RS.vt);RS.vt=undefined;try{fs.writeFileSync("SETTINGS/DEVICE.JSON",JSON.stringify(Pip.settings))}catch(x){}},
 onStop:function(){if(RS.ign>0){RS.ign--;return}RS.playing=false;if(!RS.cur)return;
  if(!RS.lastDJ&&RS.dj.length&&Math.random()<0.5){RS.lastDJ=true;RS.j=(RS.j+1)%RS.dj.length;RS.play("DJ/"+RS.dj[RS.j])}
  else{RS.lastDJ=false;RS.i=(RS.i+1)%RS.list.length;RS.play(RS.list[RS.i])}}};
@@ -61,8 +64,12 @@ edits = [
     ('}({"":{title:"FM radio"},Power:{value:!!Pip.radioOn,onchange:t=>{e.setPower(t)}},',
      '}(RS.M=Object.assign({"":{title:"RADIO"}},{Power:{value:!!Pip.radioOn,onchange:t=>{t&&RS.stop();e.setPower(t)}},'),
     ('e.showRSSI=t}}});', 'e.showRSSI=t}}},RS.menu()));'),
-    # leaving the page stops the music and unhooks the playlist
-    ('id:"RADIO",remove:()=>{', 'id:"RADIO",remove:()=>{RS.stop();Pip.removeListener("audioStopped",RS.onStop);'),
+    # Volume: the stock row only set the FM tuner chip's level, which never reaches WAV playback.
+    # Make it the master speaker volume (what Settings > Sound changes), saved like Settings saves it.
+    ('Volume:{value:e.getVol(),min:1,max:20,onchange:t=>e.setVol(t)}',
+     'Volume:{value:Math.round((Pip.settings.volume||20)*20/33),min:0,max:20,onchange:t=>RS.vol(t)}'),
+    # leaving the page stops the music, saves a pending volume change and unhooks the playlist
+    ('id:"RADIO",remove:()=>{', 'id:"RADIO",remove:()=>{RS.stop();if(RS.vt)RS.save();Pip.removeListener("audioStopped",RS.onStop);'),
 ]
 # the stock menu sizes its frame for every row, but only 7 rows fit on screen;
 # with a long station list the frame ran off the bottom, so cap it at 7 rows
