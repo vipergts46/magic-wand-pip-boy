@@ -4,3 +4,9 @@ pipboy-backup/
 *.part
 __pycache__/
 .DS_Store
+
+# Music and converted audio: never commit (copyrighted)
+*.mp3
+*.MP3
+*.wav
+*.WAV
