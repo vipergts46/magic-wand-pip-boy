@@ -58,13 +58,20 @@ def push(dev, local, remote, force=False):
     for i in range(1, len(parts) + 1):
         d = json.dumps('/'.join(parts[:i]))
         dev.cmd('if(!fs.statSync(%s))fs.mkdir(%s);print("<<>>;")' % (d, d))
-    for off in range(0, max(len(data), 1), 384):
-        b64 = base64.b64encode(data[off:off+384]).decode()
-        fn = 'writeFileSync' if off == 0 else 'appendFileSync'
-        dev.cmd('fs.%s(%s,atob("%s"));print("<<>>;")' % (fn, q, b64))
-    got = dev.run('(function(){var d=fs.readFileSync(%s);return d.length+":"+E.CRC32(d)})()' % q)
-    want = '%d:%d' % (len(data), zlib.crc32(data) & 0xffffffff)
-    if got != want: sys.exit('VERIFY FAILED %s: device %s, local %s' % (remote, got, want))
+    # Keep one file handle open and write 768-byte pieces, each CRC-checked on arrival.
+    dev.cmd('if(global._pf)_pf.close();global._pf=E.openFile(%s,"w");if(!_pf)throw "open failed";print("<<>>;")' % q)
+    try:
+        for off in range(0, len(data), 768):
+            piece = data[off:off + 768]
+            _, crc = dev.cmd('Pip.kickIdleTimer();var d=atob("%s");_pf.write(d);print("<<>>"+E.CRC32(d)+";")' % base64.b64encode(piece).decode())
+            if crc & 0xffffffff != zlib.crc32(piece) & 0xffffffff:
+                sys.exit('chunk at %d corrupted in transit' % off)
+    finally:
+        dev.cmd('if(global._pf)_pf.close();delete global._pf;print("<<>>;")')
+    # Verify by reading back in 4 KB pieces; never load the whole file into the device's RAM.
+    got = dev.run('(function(){var f=E.openFile(%s,"r"),c=[],d,n=0;while((d=f.read(4096))!==undefined){c.push(E.CRC32(d)>>>0);n+=d.length;E.kickWatchdog()}f.close();return n+":"+c.join(",")})()' % q)
+    want = '%d:%s' % (len(data), ','.join(str(zlib.crc32(data[o:o + 4096]) & 0xffffffff) for o in range(0, len(data), 4096)))
+    if got != want: sys.exit('VERIFY FAILED %s (device and local copies differ)' % remote)
     print('pushed %s -> %s (%d bytes, CRC ok)' % (local, remote, len(data)))
 
 def shot(dev, out):

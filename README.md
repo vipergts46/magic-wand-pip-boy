@@ -10,6 +10,7 @@ Notes and tools for poking at The Wand Company's Pip-Boy 3000 (the Fallout 3 / N
 |---|---|
 | [tools/](tools/) | `pipdev.py` (talk to the device), `backup.py`, `restore.py` |
 | [holotapes/](holotapes/) | Apps for the Pip-Boy, and how apps work |
+| [radio/](radio/) | Music stations on the stock radio page: patch script, SD card layout, bring your own music |
 | [docs/HARDWARE.md](docs/HARDWARE.md) | What's on the board: parts, I2C buses, what the silkscreen says, where to tap the external bus |
 | [docs/SD-CARDS.md](docs/SD-CARDS.md) | Which microSD cards work, and how to set up a new one |
 
@@ -105,11 +106,10 @@ See [holotapes/](holotapes/). The quickest start is [Hello Wasteland](holotapes/
 - **Never probe many I2C addresses in one command.** A read from an address nobody answers on blocks for about 650 ms. Twenty-odd of those in a row starved the watchdog and the unit reset. `i2cscan` probes one address per command and feeds the watchdog each time.
 - **The firmware calls bus 2 "external"** (`EXT_SCL` / `EXT_SDA`), but the only thing on it is the FM tuner and it reaches no connector. See [Inside the case](docs/HARDWARE.md#inside-the-case) for where to tap it.
 - **Do not hot-swap the SD card.** The unit caches the filesystem, so a card swapped in while it is on or asleep is treated as the old card, and pending writes go to the wrong one. Power it fully off with `Pip.off()` first.
-- **Adding files is low risk.** Editing stock files is recoverable with `restore.py` as long as the unit still boots.
+- **Adding files is low risk.** Editing stock files is recoverable with `restore.py` as long as the unit still boots. The [radio patch](radio/) is the one stock file I've changed.
 
 ## Not done yet
 
-- Any deliberate change to a stock file.
 - Restoring firmware or flash storage.
 - Linux or Windows testing.
 - Actually attaching a device to I2C bus 2.
